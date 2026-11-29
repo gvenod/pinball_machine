@@ -5,9 +5,26 @@
 #include "ArduinoGraphics.h"
 #include "Arduino_LED_Matrix.h"
 #include "Config.h"
+#include <Servo.h>
+
+// Solenoid: Energize duration and cooldown between pushes
+const unsigned long SOLENOID_PULSE_MS    = 75;  // Energize duration for ball push
+const unsigned long SOLENOID_COOLDOWN_MS = 250; // Minimum gap between pushes
+
+bool solenoid_lastBtnHigh = true;
+unsigned long solenoid_lastFireTime = 0;
+
+// Servo: Adjust angles to match left/right mounting orientation
+const int LEFT_FLIPPER_SERVO_REST_ANGLE    = 20;
+const int LEFT_FLIPPER_SERVO_ACTIVE_ANGLE  = 75;
+
+const int RIGHT_FLIPPER_SERVO_REST_ANGLE   = 160;
+const int RIGHT_FLIPPER_SERVO_ACTIVE_ANGLE = 105;
+
+Servo leftFlipperServo;
+Servo rightFlipperServo;
 
 ArduinoLEDMatrix matrix;
-
 
 //Each state gets a distinct, non-blocking RGB lighting sequence (updateLEDs) plus instant visual flash effects (flashTargetHitLEDs and celebrateHighScoreLEDs):
 //• STATE_IDLE: Smooth rainbow attract wave.
@@ -36,6 +53,79 @@ void setSubsystemsPower(bool coin, bool plunger, bool playLane, bool flippers, b
   digitalWrite(PIN_PWR_TARGET_SENSORS,  targets  ? HIGH : LOW);
 }
 
+void init_solenoid() {
+  pinMode(PUSH_SOLENOID_BTN_PIN, INPUT_PULLUP); // pull-up resistor -  10K
+  pinMode(SOLENOID_OUTPUT_PIN, OUTPUT);
+
+  digitalWrite(SOLENOID_OUTPUT_PIN, LOW);
+
+    Serial.println("Solenoid Ready...");
+}
+
+void update_solenoid() {
+  unsigned long now = millis();
+  bool btnHigh = (digitalRead(PUSH_SOLENOID_BTN_PIN) == HIGH);
+
+  // Detect fresh button press (HIGH -> LOW) after cooldown
+  if (lastBtnHigh && !btnHigh && (now - lastFireTime >= COOLDOWN_MS)) {
+    digitalWrite(SOLENOID_OUTPUT_PIN, HIGH);
+    delay(PULSE_MS);
+    digitalWrite(SOLENOID_OUTPUT_PIN, LOW);
+    lastFireTime = millis();
+  }
+
+  lastBtnHigh = btnHigh;
+  delay(10); // Debounce / loop pacing
+}
+
+void init_servo() {
+  pinMode(LEFT_FLIPPER_BTN_INPUT_PIN, INPUT_PULLUP); // pull-up resistor -  10K
+  pinMode(RIGHT_FLIPPER_BTN_INPUT_PIN, INPUT_PULLUP); // pull-up resistor - 10K
+
+  leftFlipperServo.attach(LEFT_FLIPPER_SERVO_OUTPUT_PIN);
+  rightFlipperServo.attach(RIGHT_FLIPPER_SERVO_OUTPUT_PIN);
+
+  leftFlipperServo.write(LEFT_FLIPPER_SERVO_REST_ANGLE);
+  rightFlipperServo.write(RIGHT_FLIPPER_SERVO_REST_ANGLE);
+
+  Serial.println("Left Servo Ready...");
+  Serial.println("Right Servo Ready...");
+}
+
+void update_servo() {
+  bool leftPressed  = (digitalRead(LEFT_FLIPPER_BTN_INPUT_PIN) == LOW);
+  bool rightPressed = (digitalRead(RIGHT_FLIPPER_BTN_INPUT_PIN) == LOW);
+
+  leftFlipperServo.write(leftPressed ? LEFT_FLIPPER_SERVO_ACTIVE_ANGLE : LEFT_FLIPPER_SERVO_REST_ANGLE);
+  rightFlipperServo.write(rightPressed ? RIGHT_FLIPPER_SERVO_ACTIVE_ANGLE : RIGHT_FLIPPER_SERVO_REST_ANGLE);
+
+  delay(15); // Debounce & servo frame pacing
+}
+
+void init_onboard_matrix() {
+  // Initialize onboard 12x8 LED Matrix
+  matrix.begin();
+  matrix.beginDraw();
+  matrix.stroke(0xFFFFFFFF);
+  matrix.textFont(Font_4x6);
+  matrix.beginText(0, 1, 0xFFFFFF);
+  matrix.println("PIN");
+  matrix.endText();
+  matrix.endDraw();
+
+  Serial.println("Onboard 12x8 LED Matrix Ready...");
+}
+
+void init_WS2812B() {
+  // Initialize WS2812B LED Strip
+  FastLED.addLeds<WS2812B, PIN_WS2812B_DATA, GRB>(leds, NUM_LEDS);
+  FastLED.setBrightness(LED_BRIGHTNESS);
+  fill_solid(leds, NUM_LEDS, CRGB::Blue);
+  FastLED.show();
+
+  Serial.println("WS2812B LED Strip Ready...");
+}
+
 void initHardware() {
   pinMode(PIN_PWR_COIN_SENSOR,     OUTPUT);
   pinMode(PIN_PWR_PLUNGER_SENSOR,  OUTPUT);
@@ -55,22 +145,12 @@ void initHardware() {
   pinMode(PIN_ACT_AUDIO_TRIG,      OUTPUT);
   digitalWrite(PIN_ACT_COIN_RETURN, LOW);
 
-  // Initialize WS2812B LED Strip
-  FastLED.addLeds<WS2812B, PIN_WS2812B_DATA, GRB>(leds, NUM_LEDS);
-  FastLED.setBrightness(LED_BRIGHTNESS);
-  fill_solid(leds, NUM_LEDS, CRGB::Blue);
-  FastLED.show();
+  init_WS2812B();
 
+  init_onboard_matrix();
 
-  // Initialize onboard 12x8 LED Matrix
-  matrix.begin();
-  matrix.beginDraw();
-  matrix.stroke(0xFFFFFFFF);
-  matrix.textFont(Font_4x6);
-  matrix.beginText(0, 1, 0xFFFFFF);
-  matrix.println("PIN");
-  matrix.endText();
-  matrix.endDraw();
+  init_servo();
+  init_solenoid();
 }
 
 bool runCircuitHealthCheck() {

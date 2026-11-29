@@ -15,6 +15,15 @@ const uint8_t PIN_PWR_FLIPPERS         = 5;
 const uint8_t PIN_PWR_DRAIN_SENSOR     = 6;
 const uint8_t PIN_PWR_TARGET_SENSORS   = 7;
 
+const int LEFT_FLIPPER_BTN_INPUT_PIN    = 2;
+const int RIGHT_FLIPPER_BTN_INPUT_PIN   = 3;
+const int PUSH_SOLENOID_BTN_PIN  = 4;
+
+const int SOLENOID_OUTPUT_PIN  = 7;
+const int LEFT_FLIPPER_SERVO_OUTPUT_PIN  = 9;
+const int RIGHT_FLIPPER_SERVO_OUTPUT_PIN = 10;
+
+
 // --- Sensor Inputs (Active LOW with INPUT_PULLUP) ---
 const uint8_t PIN_SENS_COIN_IR         = 8;
 const uint8_t PIN_SENS_PLUNGER_LANE    = 9;
