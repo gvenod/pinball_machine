@@ -2,6 +2,33 @@
 #include <WiFiS3.h>
 #include "config.h"
 #include "hardware_hal.h"
+#include <Servo.h>
+
+
+const int LEFT_FLIPPER_BTN_INPUT_PIN    = 2;
+const int RIGHT_FLIPPER_BTN_INPUT_PIN   = 3;
+const int PUSH_SOLENOID_BTN_PIN  = 4;
+
+const int SOLENOID_OUTPUT_PIN  = 7;
+const int LEFT_FLIPPER_SERVO_OUTPUT_PIN  = 9;
+const int RIGHT_FLIPPER_SERVO_OUTPUT_PIN = 10;
+
+// Solenoid: Energize duration and cooldown between pushes
+const unsigned long SOLENOID_PULSE_MS    = 75;  // Energize duration for ball push
+const unsigned long SOLENOID_COOLDOWN_MS = 250; // Minimum gap between pushes
+
+bool solenoid_lastBtnHigh = true;
+unsigned long solenoid_lastFireTime = 0;
+
+// Servo: Adjust angles to match left/right mounting orientation
+const int LEFT_FLIPPER_SERVO_REST_ANGLE    = 20;
+const int LEFT_FLIPPER_SERVO_ACTIVE_ANGLE  = 75;
+
+const int RIGHT_FLIPPER_SERVO_REST_ANGLE   = 160;
+const int RIGHT_FLIPPER_SERVO_ACTIVE_ANGLE = 105;
+
+Servo leftFlipperServo;
+Servo rightFlipperServo;
 
 //### How to Test the ESP32-S3 Display
 //1. Upload the sketch to your **Arduino UNO R4 WiFi** [1.3.4].
@@ -247,6 +274,50 @@ void transitionTo(GameState nextState) {
   }
 }
 
+void init_solenoid() {
+  pinMode(PUSH_SOLENOID_BTN_PIN, INPUT_PULLUP); // pull-up resistor -  10K
+  pinMode(SOLENOID_OUTPUT_PIN, OUTPUT);
+
+  digitalWrite(SOLENOID_OUTPUT_PIN, LOW);
+}
+
+void update_solenoid() {
+  unsigned long now = millis();
+  bool btnHigh = (digitalRead(PUSH_SOLENOID_BTN_PIN) == HIGH);
+
+  // Detect fresh button press (HIGH -> LOW) after cooldown
+  if (lastBtnHigh && !btnHigh && (now - lastFireTime >= COOLDOWN_MS)) {
+    digitalWrite(SOLENOID_OUTPUT_PIN, HIGH);
+    delay(PULSE_MS);
+    digitalWrite(SOLENOID_OUTPUT_PIN, LOW);
+    lastFireTime = millis();
+  }
+
+  lastBtnHigh = btnHigh;
+  delay(10); // Debounce / loop pacing
+}
+
+void init_servo() {
+  pinMode(LEFT_FLIPPER_BTN_INPUT_PIN, INPUT_PULLUP); // pull-up resistor -  10K
+  pinMode(RIGHT_FLIPPER_BTN_INPUT_PIN, INPUT_PULLUP); // pull-up resistor - 10K
+
+  leftFlipperServo.attach(LEFT_FLIPPER_SERVO_OUTPUT_PIN);
+  rightFlipperServo.attach(RIGHT_FLIPPER_SERVO_OUTPUT_PIN);
+
+  leftFlipperServo.write(LEFT_FLIPPER_SERVO_REST_ANGLE);
+  rightFlipperServo.write(RIGHT_FLIPPER_SERVO_REST_ANGLE);
+}
+
+void update_servo() {
+  bool leftPressed  = (digitalRead(LEFT_FLIPPER_BTN_INPUT_PIN) == LOW);
+  bool rightPressed = (digitalRead(RIGHT_FLIPPER_BTN_INPUT_PIN) == LOW);
+
+  leftFlipperServo.write(leftPressed ? LEFT_FLIPPER_SERVO_ACTIVE_ANGLE : LEFT_FLIPPER_SERVO_REST_ANGLE);
+  rightFlipperServo.write(rightPressed ? RIGHT_FLIPPER_SERVO_ACTIVE_ANGLE : RIGHT_FLIPPER_SERVO_REST_ANGLE);
+
+  delay(15); // Debounce & servo frame pacing
+}
+
 // ==========================================
 // SETUP & MAIN LOOP
 // ==========================================
@@ -254,6 +325,8 @@ void setup() {
   Serial.begin(115200);
   initHardware();
   initWiFiDisplay();
+  init_servo();
+  init_solenoid();
 
   // Check for unclean shutdown / power loss before entering STATE_IDLE
   loadAndRecoverPersistentState();
@@ -267,6 +340,8 @@ void loop() {
   unsigned long now = millis();
   handleWebDisplayClient(); // Serve live ESP32-S3 scoreboard requests
   updateAudio(); // Advance non-blocking piezo sounder melodies
+  update_servo(); // Update left/right flipper servos based on button input
+  update_solenoid(); // Update solenoid based on button input
 
   switch (currentState) {
     // ---------------------------------------------------------
