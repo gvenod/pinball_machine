@@ -8,6 +8,79 @@
 
 #include <ArduinoJson.h>
 
+class LGFX : public lgfx::LGFX_Device {
+  lgfx::Panel_RGB _panel_instance;
+  lgfx::Bus_RGB   _bus_instance;
+
+public:
+    LGFX(void) {
+    {
+      auto cfg = _panel_instance.config();
+      cfg.memory_width  = 800;
+      cfg.memory_height = 480;
+      cfg.panel_width   = 800;
+      cfg.panel_height  = 480;
+      cfg.offset_x      = 0;
+      cfg.offset_y      = 0;
+      _panel_instance.config(cfg);
+    }
+    {
+      auto cfg = _panel_instance.config_detail();
+      cfg.use_psram = 1;
+      _panel_instance.config_detail(cfg);
+    }
+    {
+      auto cfg = _bus_instance.config();
+      cfg.panel = &_panel_instance;
+
+      // CrowPanel Advance 7.0" v1.3 - v1.5 RGB Pins
+      cfg.pin_d0  = GPIO_NUM_21; // B0
+      cfg.pin_d1  = GPIO_NUM_47; // B1
+      cfg.pin_d2  = GPIO_NUM_48; // B2
+      cfg.pin_d3  = GPIO_NUM_45; // B3
+      cfg.pin_d4  = GPIO_NUM_38; // B4
+
+      cfg.pin_d5  = GPIO_NUM_9;  // G0
+      cfg.pin_d6  = GPIO_NUM_10; // G1
+      cfg.pin_d7  = GPIO_NUM_11; // G2
+      cfg.pin_d8  = GPIO_NUM_12; // G3
+      cfg.pin_d9  = GPIO_NUM_13; // G4
+      cfg.pin_d10 = GPIO_NUM_14; // G5
+
+      cfg.pin_d11 = GPIO_NUM_7;  // R0
+      cfg.pin_d12 = GPIO_NUM_17; // R1
+      cfg.pin_d13 = GPIO_NUM_18; // R2
+      cfg.pin_d14 = GPIO_NUM_3;  // R3
+      cfg.pin_d15 = GPIO_NUM_46; // R4
+
+      cfg.pin_henable = GPIO_NUM_42;
+      cfg.pin_vsync   = GPIO_NUM_41;
+      cfg.pin_hsync   = GPIO_NUM_40;
+      cfg.pin_pclk    = GPIO_NUM_39;
+
+      cfg.freq_write        = 14000000;
+      cfg.hsync_polarity    = 0;
+      cfg.hsync_front_porch = 8;
+      cfg.hsync_pulse_width = 4;
+      cfg.hsync_back_porch  = 8;
+
+      cfg.vsync_polarity    = 0;
+      cfg.vsync_front_porch = 8;
+      cfg.vsync_pulse_width = 4;
+      cfg.vsync_back_porch  = 8;
+
+      cfg.pclk_idle_high    = 1;
+
+      _bus_instance.config(cfg);
+    }
+    _panel_instance.setBus(&_bus_instance);
+    setPanel(&_panel_instance);
+  }
+};
+
+LGFX lcd;
+LGFX_Sprite canvas(&lcd);
+
 // ==========================================
 // DATA STRUCTURE FOR 9-SECTION SCOREBOARD
 // ==========================================
@@ -144,105 +217,86 @@ void drawScoreboard(const ScoreboardData& d) {
 #define ADVANCE_I2C_SDA 15
 #define ADVANCE_I2C_SCL 16
 
-class LGFX : public lgfx::LGFX_Device {
-  lgfx::Panel_RGB _panel_instance;
-  lgfx::Bus_RGB   _bus_instance;
-
-public:
-  LGFX(void) {
-    {
-      auto cfg = _bus_instance.config();
-      cfg.panel = &_panel_instance;
-
-      // Blue (B0-B4)
-      cfg.pin_d0  = GPIO_NUM_21;
-      cfg.pin_d1  = GPIO_NUM_47;
-      cfg.pin_d2  = GPIO_NUM_48;
-      cfg.pin_d3  = GPIO_NUM_45;
-      cfg.pin_d4  = GPIO_NUM_38;
-
-      // Green (G0-G5)
-      cfg.pin_d5  = GPIO_NUM_9;
-      cfg.pin_d6  = GPIO_NUM_10;
-      cfg.pin_d7  = GPIO_NUM_11;
-      cfg.pin_d8  = GPIO_NUM_12;
-      cfg.pin_d9  = GPIO_NUM_13;
-      cfg.pin_d10 = GPIO_NUM_14;
-
-      // Red (R0-R4)
-      cfg.pin_d11 = GPIO_NUM_7;
-      cfg.pin_d12 = GPIO_NUM_17;
-      cfg.pin_d13 = GPIO_NUM_18;
-      cfg.pin_d14 = GPIO_NUM_3;
-      cfg.pin_d15 = GPIO_NUM_46;
-
-      // Control & Sync Pins (Advance 7.0" IPS)
-      cfg.pin_henable = GPIO_NUM_42;
-      cfg.pin_vsync   = GPIO_NUM_41;
-      cfg.pin_hsync   = GPIO_NUM_40;
-      cfg.pin_pclk    = GPIO_NUM_39;
-      cfg.freq_write  = 21000000;
-
-      cfg.hsync_polarity    = 0;
-      cfg.hsync_front_porch = 8;
-      cfg.hsync_pulse_width = 4;
-      cfg.hsync_back_porch  = 8;
-      cfg.vsync_polarity    = 0;
-      cfg.vsync_front_porch = 8;
-      cfg.vsync_pulse_width = 4;
-      cfg.vsync_back_porch  = 8;
-      cfg.pclk_active_neg   = 1;
-      cfg.de_idle_high      = 0;
-      cfg.pclk_idle_high    = 0;
-      _bus_instance.config(cfg);
-    }
-    {
-      auto cfg = _panel_instance.config();
-      cfg.memory_width  = 800;
-      cfg.memory_height = 480;
-      cfg.panel_width   = 800;
-      cfg.panel_height  = 480;
-      cfg.offset_x = 0;
-      cfg.offset_y = 0;
-      _panel_instance.config(cfg);
-    }
-    _panel_instance.setBus(&_bus_instance);
-    setPanel(&_panel_instance);
-  }
-};
-
-LGFX lcd;
-LGFX_Sprite canvas(&lcd);
-
 // Enable Backlight & Reset on CrowPanel Advance 7.0" (supports V1.0 & V1.2+ boards)
 void initAdvanceBacklightAndReset() {
+
+  // Prevent Wire from hanging forever on Core 4.x
+  pinMode(ADVANCE_I2C_SDA, INPUT_PULLUP);
+  pinMode(ADVANCE_I2C_SCL, INPUT_PULLUP);
+
   Wire.begin(ADVANCE_I2C_SDA, ADVANCE_I2C_SCL);
-  delay(50);
+  Wire.setTimeOut(100); // 100ms timeout so it NEVER freezes
+  
+  Serial.println("Scanning I2C (SDA=15, SCL=16)...");
+  for (uint8_t addr = 1; addr < 127; addr++) {
+    Wire.beginTransmission(addr);
+    if (Wire.endTransmission() == 0) {
+      Serial.printf("Found I2C device at 0x%02X\n", addr);
+    }
+  }
 
   // V1.2 / V1.3 / V1.4+ STC8H I2C controller at 0x30
   Wire.beginTransmission(0x30);
-  Wire.write(0x10); // Set backlight brightness command
-  Wire.write(0xFF); // Max brightness (0x00 - 0xFF)
-  Wire.endTransmission();
+  Wire.write(0); // Max brightness
+  uint8_t err = Wire.endTransmission();
+  Serial.printf("I2C 0x30 backlight status: %d (0 = OK)\n", err);
+
+  delay(500);
 
   // V1.0 TCA9534 IO Expander fallback (0x20 / 0x38)
-  Wire.beginTransmission(0x20);
-  Wire.write(0x03); // Configuration register
-  Wire.write(0x00); // All outputs
-  Wire.endTransmission();
-  Wire.beginTransmission(0x20);
-  Wire.write(0x01); // Output port register
-  Wire.write(0xFF); // Backlight ON & LCD Reset HIGH
-  Wire.endTransmission();
+  // Wire.beginTransmission(0x20);
+  // Wire.write(0x03); // Configuration register
+  // Wire.write(0x00); // All outputs
+  // Wire.endTransmission();
+  // Wire.beginTransmission(0x20);
+  // Wire.write(0x01); // Output port register
+  // Wire.write(0xFF); // Backlight ON & LCD Reset HIGH
+  // Wire.endTransmission();
+}
+
+void init_display(){
+    // Initialize LCD regardless of I2C result
+  Serial.println("Starting lcd.init()...");
+  lcd.init();
+  Serial.println("lcd.init() done! \n");
+
+  lcd.setRotation(0); // 0 = Native 800x480 Landscape orientation
+  lcd.fillScreen(TFT_BLUE);
+  lcd.setTextColor(TFT_YELLOW, TFT_BLUE);
+  lcd.setTextSize(4);
+  lcd.setCursor(180, 210);
+  lcd.print("PRESS START");
+  Serial.printf("Initialized lcd \n");
 }
 
 void setup() {
   Serial.begin(115200); // UART0 connected to UNO R4 WiFi
+  delay(500);
+
+  Serial.printf("PSRAM size: %d bytes\n", ESP.getPsramSize());
   initAdvanceBacklightAndReset();
 
-  lcd.init();
-  canvas.setColorDepth(16);
-  canvas.createSprite(800, 480);
+  init_display();
+  delay(3000);
 
-   drawScoreboard();
+  Serial.printf("prepare canvas\n");
+  canvas.setPsram(true);        // <-- REQUIRED: allocates 768 KB sprite in PSRAM!
+  canvas.setColorDepth(16);
+  if (!canvas.createSprite(800, 480)) {
+    Serial.println("ERROR: Failed to create 800x480 sprite!");
+  } else {
+    Serial.println("Sprite created successfully!");
+  }
+
+  drawScoreboard(boardData);
+}
+unsigned long lastUpdate = 0;
+
+void loop() {
+  // Throttle updates to ~20 FPS (every 50ms) so RGB DMA never starves
+  if (millis() - lastUpdate >= 50) {
+    lastUpdate = millis();
+    boardData.currentScore = boardData.currentScore + 1;
+    drawScoreboard(boardData);
+  }
 }
