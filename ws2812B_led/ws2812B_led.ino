@@ -1,6 +1,6 @@
 #include <FastLED.h>
 
-#define LED_PIN     6     // Data pin connected to DIN
+#define LED_PIN 6     // Data pin connected to DIN
 #define NUM_LEDS    160    // Change to match your strip length
 #define BRIGHTNESS  100   // 0-255 (keep lower to save power)
 

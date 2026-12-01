@@ -32,7 +32,7 @@ ArduinoLEDMatrix matrix;
 //• STATE_BALL_IN_PLUNGER: Running green chase toward the playfield ("Pull plunger").
 //• STATE_BALL_IN_PLAY: Dynamic cyan/blue energy pulse that flashes bright gold/white on every target hit.
 //• STATE_GAMEOVER: Crimson fade for standard game over, or fast multicolor strobe if a new high score was set.
-CRGB leds[NUM_LEDS];
+CRGB leds[WS2812B_NUM_LEDS];
 
 // Shared Display Strings served to both 12x8 LED Matrix & ESP32 Web Display
 String dispHeader  = "BOOTING";
@@ -118,9 +118,9 @@ void init_onboard_matrix() {
 
 void init_WS2812B() {
   // Initialize WS2812B LED Strip
-  FastLED.addLeds<WS2812B, PIN_WS2812B_DATA, GRB>(leds, NUM_LEDS);
-  FastLED.setBrightness(LED_BRIGHTNESS);
-  fill_solid(leds, NUM_LEDS, CRGB::Blue);
+  FastLED.addLeds<WS2812B, PIN_WS2812B_DATA, GRB>(leds, WS2812B_NUM_LEDS);
+  FastLED.setBrightness(WS2812B_LED_BRIGHTNESS);
+  fill_solid(leds, WS2812B_NUM_LEDS, CRGB::Blue);
   FastLED.show();
 
   Serial.println("WS2812B LED Strip Ready...");
