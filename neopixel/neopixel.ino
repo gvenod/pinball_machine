@@ -15,7 +15,6 @@ void setup() {
   // Optional: Unlock 14-bit ADC resolution (0 to 16383)
   // Comment this line out for standard 10-bit (0 to 1023)
   analogReadResolution(14); 
-
 }
 
 void loop() {

@@ -1,5 +1,8 @@
 #define LGFX_USE_V1
 
+#include <WiFi.h>
+#include <WiFiUdp.h>
+
 #include <Wire.h>
 
 #include <LovyanGFX.hpp>
@@ -7,6 +10,14 @@
 #include <lgfx/v1/platforms/esp32s3/Bus_RGB.hpp>
 
 #include <ArduinoJson.h>
+
+WiFiUDP udp;
+
+const char* apSSID = "PinballDisplay";
+const char* apPASS = "pinball123";
+const unsigned int localPort = 4210;
+
+char packetBuffer[512];
 
 class LGFX : public lgfx::LGFX_Device {
   lgfx::Panel_RGB _panel_instance;
@@ -86,7 +97,7 @@ LGFX_Sprite canvas(&lcd);
 // ==========================================
 struct ScoreboardData {
   // System state (for border/banner color themes)
-  String   state        = "STATE_IDLE";
+  String   state        = "STATE_ATTRACT";
   bool     systemHealth = true;
 
   // Row 1 (3 Sections)
@@ -110,6 +121,54 @@ struct ScoreboardData {
 
 ScoreboardData boardData;
 
+void parsePacket(String msg) {
+
+  // Serial.printf("parsePacket\n");
+  // Serial.printf(msg.c_str());
+  //Serial.printf(msg);
+  // Expected format: "SCORE:12500,BALL:2,STATUS:MULTIBALL"
+  // String payload = "STATE:" + getStateName(s) + 
+  //                  ",SCORE:" + String(stats.currentScore) + 
+  //                  ",HSCORE:" + String(stats.highScore) +
+  //                  ",HITS:" + String(stats.targetsHit) +
+  //                  ",MULTIPLER:" + String(stats.highScore) + 
+  //                  ",TIMELEFT:" + String(stas.timeleft);
+  int fIdx = msg.indexOf("STATE:");
+  int sIdx = msg.indexOf(",SCORE:");
+  int tIdx = msg.indexOf(",HSCORE:");
+  int foIdx = msg.indexOf(",HITS:");
+  int fiIdx = msg.indexOf(",MULTIPLER:");
+  int siIdx = msg.indexOf(",TIMELEFT:");
+
+  if (fIdx != -1 && sIdx != -1 && tIdx != -1 && foIdx != -1 && fiIdx != -1) {
+    boardData.state = msg.substring(fIdx + 6, sIdx);
+    boardData.state.trim();
+    // Serial.printf("%s\n", boardData.state);
+    
+    if (boardData.state == "STATE_ATTRACT")            boardData.bannerMsg = boardData.state + ": " + "INSERT PENNY TO START";
+    else if (boardData.state == "STATE_LAUNCH_READY")      boardData.bannerMsg = boardData.state + ": " + "PLACE BALL IN PLUNGER";
+    else if (boardData.state == "STATE_BALL_IN_PLUNGER") boardData.bannerMsg = boardData.state + ": " + "LAUNCH BALL";
+    else if (boardData.state == "STATE_BALL_IN_PLAY")    boardData.bannerMsg = boardData.state + ": " + "USE FLIPPERS TO HOLD BALL IN PLAY FIELD";
+    else if (boardData.state == "STATE_BALL_DRAINED")    boardData.bannerMsg = boardData.state + ": " + "OOPS BALL DRAINED";
+    else if (boardData.state == "STATE_GAME_OVER")   boardData.bannerMsg = boardData.state + ": " + "GAME OVER!";
+
+    boardData.currentScore = msg.substring(sIdx + 7, tIdx).toInt();
+    // Serial.printf("%d\n", boardData.currentScore);
+
+    boardData.highScore = msg.substring(tIdx + 8, foIdx).toInt();
+    // Serial.printf("%d\n", boardData.highScore);
+
+    boardData.bellHits = msg.substring(foIdx + 6, fiIdx).toInt();
+    // Serial.printf("%d\n", boardData.bellHits);
+
+    boardData.multiplier = msg.substring(fiIdx + 11, siIdx).toInt();
+    // Serial.printf("%d\n", boardData.multiplier);
+
+    boardData.timeLeft = msg.substring(siIdx + 10).toInt();
+    // Serial.printf("%d\n", boardData.bellHits);
+  }
+}
+
 // Helper to draw a clean bordered card with a top label
 void drawCardBox(int x, int y, int w, int h, uint16_t borderColor, uint16_t bgColor, const String& label, uint16_t labelColor) {
   canvas.fillRoundRect(x, y, w, h, 8, bgColor);
@@ -128,11 +187,12 @@ void drawScoreboard(const ScoreboardData& d) {
 
   // Dynamic theme accent color based on active game state
   uint16_t accent = TFT_CYAN;
-  if (d.state == "STATE_IDLE")            accent = TFT_MAGENTA;
-  else if (d.state == "STATE_READY")      accent = TFT_YELLOW;
+  if (d.state == "STATE_ATTRACT")            accent = TFT_MAGENTA;
+  else if (d.state == "STATE_LAUNCH_READY")      accent = TFT_YELLOW;
   else if (d.state == "STATE_BALL_IN_PLUNGER") accent = TFT_GREEN;
   else if (d.state == "STATE_BALL_IN_PLAY")    accent = TFT_CYAN;
-  else if (d.state == "STATE_GAMEOVER")   accent = TFT_RED;
+  else if (d.state == "STATE_BALL_DRAINED")    accent = TFT_BLUE;
+  else if (d.state == "STATE_GAME_OVER")   accent = TFT_RED;
 
   uint16_t cardBg = 0x10A2; // Dark slate gray card background
 
@@ -254,6 +314,26 @@ void initAdvanceBacklightAndReset() {
   // Wire.endTransmission();
 }
 
+void init_wifi_udp_server() {
+    // Start Standalone Wi-Fi Access Point (IP is always 192.168.4.1)
+  //WiFi.softAP(apSSID, apPASS);
+  WiFi.softAP("PinballDisplay");
+  udp.begin(localPort);
+
+  Serial.printf("Wifi Successful\n");
+}
+
+void read_data_over_udp() {
+  int packetSize = udp.parsePacket();
+  if (packetSize) {
+    int len = udp.read(packetBuffer, sizeof(packetBuffer) - 1);
+    if (len > 0) {
+      packetBuffer[len] = '\0';
+      parsePacket(String(packetBuffer));
+    }
+  }
+}
+
 void init_display(){
     // Initialize LCD regardless of I2C result
   Serial.println("Starting lcd.init()...");
@@ -279,6 +359,8 @@ void setup() {
   init_display();
   delay(3000);
 
+  init_wifi_udp_server();
+
   Serial.printf("prepare canvas\n");
   canvas.setPsram(true);        // <-- REQUIRED: allocates 768 KB sprite in PSRAM!
   canvas.setColorDepth(16);
@@ -290,13 +372,17 @@ void setup() {
 
   drawScoreboard(boardData);
 }
+
 unsigned long lastUpdate = 0;
 
 void loop() {
   // Throttle updates to ~20 FPS (every 50ms) so RGB DMA never starves
   if (millis() - lastUpdate >= 50) {
     lastUpdate = millis();
-    boardData.currentScore = boardData.currentScore + 1;
+
+    read_data_over_udp();
+
+    //boardData.currentScore = boardData.currentScore + 1;
     drawScoreboard(boardData);
   }
 }

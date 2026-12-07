@@ -8,7 +8,7 @@ const int RIGHT_SERVO_OUTPUT_PIN = 10;
 
 // Adjust angles to match left/right mounting orientation
 const int LEFT_SERVO_REST_ANGLE    = 20;
-const int LEFT_SERVO_ACTIVE_ANGLE  = 75;
+const int LEFT_SERVO_ACTIVE_ANGLE  = 160;
 
 const int RIGHT_SERVO_REST_ANGLE   = 160;
 const int RIGHT_SERVO_ACTIVE_ANGLE = 105;
